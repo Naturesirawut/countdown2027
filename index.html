@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ข้ามปี 2027 ด้วยกัน</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0b1030;color:#fff;font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas{display:block}
+  button,input{font:inherit}
+  #top{position:fixed;top:calc(8px + env(safe-area-inset-top));left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 8px #000}
+  #time{font-size:clamp(30px,8vw,56px);font-weight:800;font-variant-numeric:tabular-nums}
+  #status{font-size:14px;opacity:.9}
+  #start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0b1030ee;padding:20px;z-index:10}
+  .card{max-width:360px;width:100%;text-align:center}
+  .card h1{font-size:28px;margin-bottom:6px}
+  .card p{opacity:.8;margin-bottom:18px}
+  .card button{width:100%;padding:14px;margin:6px 0;border:0;border-radius:14px;font-size:18px;font-weight:700;cursor:pointer;color:#111}
+  #asN{background:#8fd0ff}#asB{background:#ffb3cf}
+  #err{color:#ffb4a8;font-size:14px;margin-top:10px}
+  #stick{position:fixed;left:calc(20px + env(safe-area-inset-left));bottom:calc(80px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:#ffffff1f;border:2px solid #ffffff55}
+  #knob{position:absolute;left:35px;top:35px;width:46px;height:46px;border-radius:50%;background:#ffffffaa;pointer-events:none}
+  #emotes{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+  #emotes button{width:52px;height:52px;border-radius:50%;border:0;background:#ffffff26;font-size:24px;cursor:pointer}
+  #chat{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;max-width:520px;margin:auto}
+  #msg{flex:1;min-width:0;border:0;border-radius:22px;padding:10px 16px;background:#ffffffe6;color:#111;user-select:text;-webkit-user-select:text;font-size:16px}
+  #chat button{border:0;border-radius:22px;padding:10px 18px;background:#ffd36b;font-weight:700}
+  #hny{position:fixed;top:24%;left:0;right:0;text-align:center;font-size:clamp(34px,9vw,80px);font-weight:900;color:#ffe08a;text-shadow:0 0 24px #ff7ab8,0 3px 6px #000;pointer-events:none;display:none}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="top"><div id="time">--:--:--</div><div id="status">เดินไปที่เวทีด้วยกันนะ</div></div>
+<div id="hny">สวัสดีปีใหม่ 2027 🎉</div>
+<div id="stick" class="hide"><div id="knob"></div></div>
+<div id="emotes" class="hide"><button data-e="❤️" title="ส่งหัวใจ">❤️</button><button data-e="👋" title="โบกมือ">👋</button><button data-e="🎉" title="ฉลอง">🎉</button><button data-e="jump" title="กระโดด">⬆️</button></div>
+<form id="chat" class="hide"><input id="msg" maxlength="60" placeholder="พิมพ์ข้อความ..." autocomplete="off"><button>ส่ง</button></form>
+<div id="start"><div class="card">
+  <h1>ข้ามปี 2027 ด้วยกัน ✨</h1>
+  <p>เลือกตัวละครของตัวเอง</p>
+  <button id="asN">ฉันคือ Nature</button>
+  <button id="asB">ฉันคือ เบล</button>
+  <div id="err"></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+// publishable key เป็นคีย์สำหรับฝั่งหน้าเว็บ (ห้ามใส่ secret key ที่นี่)
+const SUPABASE_URL = 'https://rtcngmjdzojffsfcuymz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LkZgErHZcSpmCxuxUQcKaQ_lC7m0GC3';
+const ROOM = 'countdown2027-nature-bell-8fk3q';
+
+const q = new URLSearchParams(location.search);
+// เติม ?test=1 ท้ายลิงก์เพื่อลองพลุ (นับถอยหลัง 15 วินาที)
+const TARGET = q.has('test') ? Date.now() + 15000 : Date.parse('2027-01-01T00:00:00+07:00');
+
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ---------- ฉาก ----------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1030);
+scene.fog = new THREE.Fog(0x0b1030, 35, 90);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .1, 300);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x2a1e3f, 1.3));
+const sun = new THREE.DirectionalLight(0xfff0d0, .9);
+sun.position.set(8, 16, 6);
+scene.add(sun);
+
+const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const glow = c => new THREE.MeshBasicMaterial({ color: c });
+function mesh(geo, material, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const ball = r => new THREE.SphereGeometry(r, 16, 12);
+const cyl = (a, b, h) => new THREE.CylinderGeometry(a, b, h, 12);
+
+// พื้นและทางเดิน
+mesh(new THREE.PlaneGeometry(200, 200), mat(0x1d3b3a)).rotation.x = -Math.PI / 2;
+const path = mesh(new THREE.PlaneGeometry(7, 70), mat(0x6b5a73), 0, .01, -12);
+path.rotation.x = -Math.PI / 2;
+
+// โคมไฟ ต้นไม้
+for (let z = 18; z > -36; z -= 9) {
+  for (const x of [-4.4, 4.4]) {
+    mesh(cyl(.08, .1, 2.6), mat(0x333344), x, 1.3, z);
+    mesh(ball(.3), glow(0xffd27a), x, 2.75, z);
+  }
+}
+for (let i = 0; i < 90; i++) {
+  const x = (Math.random() < .5 ? -1 : 1) * rand(7, 32), z = rand(-45, 28), s = rand(.7, 1.6);
+  mesh(cyl(.15 * s, .2 * s, s), mat(0x5a3b2e), x, s / 2, z);
+  mesh(new THREE.ConeGeometry(.9 * s, 2.2 * s, 8), mat(0x1f5c4a), x, s + s, z);
+}
+// ดาวและพระจันทร์
+const starPos = [];
+for (let i = 0; i < 700; i++) starPos.push(rand(-120, 120), rand(14, 90), rand(-130, 60));
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .35, fog: false })));
+mesh(ball(3), new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false }), -28, 34, -80);
+
+// ป้ายข้อความบน canvas
+function textSprite(w, h, scaleX) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(scaleX, scaleX * h / w, 1);
+  s.userData.draw = (text, color = '#fff', bg = '#0009', size = h * .55) => {
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, w, h);
+    g.font = `700 ${size}px sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = Math.min(w, g.measureText(text).width + size);
+    g.fillStyle = bg;
+    g.beginPath(); g.roundRect((w - tw) / 2, 0, tw, h, h / 3); g.fill();
+    g.fillStyle = color;
+    g.fillText(text, w / 2, h / 2, w - 20);
+    tex.needsUpdate = true;
+  };
+  return s;
+}
+
+// เวทีและจอนับถอยหลัง
+mesh(box(14, .8, 5), mat(0x4a2f66), 0, .4, -34);
+for (const x of [-6.5, 6.5]) mesh(box(.5, 8, .5), mat(0x2c2350), x, 4, -35);
+for (let i = 0; i <= 16; i++) mesh(ball(.18), glow([0xff7ab8, 0xffd36b, 0x7ae0ff][i % 3]), -6.5 + i * .8125, 8.1, -35);
+const board = textSprite(1024, 256, 12);
+board.material.fog = false;
+board.position.set(0, 5.2, -35);
+scene.add(board);
+
+// ---------- ตัวละคร ----------
+const LOOKS = {
+  N: { name: 'Nature', shirt: 0x4aa3ff, pants: 0x24304f, hair: 0x1b1410, long: false },
+  B: { name: 'เบล', shirt: 0xff8fb8, pants: 0x5b3a66, hair: 0x3a2118, long: true },
+};
+function makePerson(role) {
+  const L = LOOKS[role], g = new THREE.Group(), body = new THREE.Group();
+  g.add(body);
+  const skin = mat(0xf2c29b);
+  const limb = (color, x, y, len, w) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, 0);
+    body.add(p);
+    mesh(box(w, len, w), color, 0, -len / 2, 0, p);
+    return p;
+  };
+  const legs = [limb(mat(L.pants), -.17, .7, .7, .22), limb(mat(L.pants), .17, .7, .7, .22)];
+  mesh(box(.66, .72, .36), mat(L.shirt), 0, 1.06, 0, body);
+  const arms = [limb(mat(L.shirt), -.43, 1.38, .62, .17), limb(mat(L.shirt), .43, 1.38, .62, .17)];
+  mesh(ball(.36), skin, 0, 1.75, 0, body);
+  const hair = mesh(ball(.39), mat(L.hair), 0, 1.85, -.07, body);
+  hair.scale.set(1, .85, 1);
+  if (L.long) mesh(box(.66, .62, .18), mat(L.hair), 0, 1.55, -.3, body);
+  for (const x of [-.13, .13]) mesh(ball(.042), glow(0x14101a), x, 1.74, .34, body);
+  const tag = textSprite(256, 64, 1.5);
+  tag.userData.draw(L.name);
+  tag.position.y = 2.45;
+  g.add(tag);
+  const bubble = textSprite(640, 96, 4);
+  bubble.position.y = 3.15;
+  bubble.visible = false;
+  g.add(bubble);
+  scene.add(g);
+  return { g, body, legs, arms, bubble, role, phase: 0, jump: 0, wave: 0, bubbleT: 0 };
+}
+
+function makeCat() {
+  const g = new THREE.Group(), fur = mat(0xf0a355), white = mat(0xfff4e6);
+  mesh(box(.34, .3, .58), fur, 0, .33, 0, g);
+  mesh(ball(.23), fur, 0, .62, .34, g);
+  mesh(ball(.1), white, 0, .57, .53, g);
+  for (const x of [-.13, .13]) {
+    mesh(new THREE.ConeGeometry(.08, .17, 4), fur, x, .86, .34, g);
+    mesh(ball(.03), glow(0x102010), x * .65, .67, .54, g);
+    mesh(box(.09, .2, .09), white, x, .1, .2, g);
+    mesh(box(.09, .2, .09), white, x, .1, -.2, g);
+  }
+  const tail = mesh(cyl(.05, .06, .55), fur, 0, .62, -.38, g);
+  tail.rotation.x = -.7;
+  const tag = textSprite(192, 64, .9);
+  tag.userData.draw('ก๋วย', '#ffe0a8');
+  tag.position.y = 1.2;
+  g.add(tag);
+  scene.add(g);
+  return { g, tail };
+}
+const cat = makeCat();
+cat.g.position.set(1.5, 0, 14);
+
+function say(p, text) {
+  p.bubble.userData.draw(text, '#222', '#fffffff0', 44);
+  p.bubble.visible = true;
+  p.bubbleT = 5;
+}
+function emote(p, e) {
+  if (e === 'jump') p.jump = 1;
+  else {
+    say(p, e);
+    if (e === '👋') p.wave = 2;
+    if (e === '❤️') for (let i = 0; i < 6; i++) addHeart(p.g.position);
+  }
+}
+
+const hearts = [];
+function addHeart(at) {
+  const s = textSprite(96, 96, .5);
+  s.userData.draw('❤️', '#fff', '#0000', 70);
+  s.position.set(at.x + rand(-.6, .6), rand(1.6, 2.4), at.z + rand(-.6, .6));
+  scene.add(s);
+  hearts.push({ s, life: rand(1.2, 2.2) });
+}
+
+// ---------- พลุ ----------
+const bursts = [];
+function firework() {
+  const n = 160, pos = new Float32Array(n * 3), vel = [];
+  const c = new THREE.Vector3(rand(-18, 18), rand(9, 20), rand(-48, -30));
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(rand(5, 8));
+    vel.push(v);
+    c.toArray(pos, i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const color = new THREE.Color().setHSL(Math.random(), .95, .65);
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({
+    color, size: .4, transparent: true, fog: false, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(points);
+  bursts.push({ points, vel, life: 2.2 });
+}
+
+// ---------- เชื่อมต่อ ----------
+const myId = Math.random().toString(36).slice(2, 10);
+let me = null, channel = null, joined = false;
+const others = new Map();
+
+function send(event, payload) {
+  if (joined) channel.send({ type: 'broadcast', event, payload: { id: myId, role: me.role, ...payload } });
+}
+const sendPos = () => send('pos', {
+  x: +me.g.position.x.toFixed(2), z: +me.g.position.z.toFixed(2), r: +me.g.rotation.y.toFixed(2) });
+
+function getOther(id, role) {
+  let p = others.get(id);
+  if (!p) {
+    p = makePerson(role === 'B' ? 'B' : 'N');
+    p.g.position.set(role === 'B' ? 1 : -1, 0, 16);
+    p.target = p.g.position.clone();
+    p.tr = Math.PI;
+    others.set(id, p);
+  }
+  p.seen = performance.now();
+  return p;
+}
+function drop(id) {
+  const p = others.get(id);
+  if (p) { scene.remove(p.g); others.delete(id); }
+}
+
+function connect() {
+  if (!window.supabase) { $('status').textContent = 'โหลดระบบออนไลน์ไม่สำเร็จ ลองรีเฟรช'; return; }
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  channel = sb.channel(ROOM, { config: { broadcast: { self: false }, presence: { key: myId } } });
+  channel
+    .on('broadcast', { event: 'pos' }, ({ payload: m }) => {
+      const p = getOther(m.id, m.role);
+      if (Number.isFinite(m.x) && Number.isFinite(m.z)) { p.target.set(m.x, 0, m.z); p.tr = m.r; }
+    })
+    .on('broadcast', { event: 'emote' }, ({ payload: m }) => emote(getOther(m.id, m.role), String(m.e).slice(0, 8)))
+    .on('broadcast', { event: 'say' }, ({ payload: m }) => say(getOther(m.id, m.role), String(m.text).slice(0, 60)))
+    .on('presence', { event: 'join' }, () => me && sendPos())
+    .on('presence', { event: 'leave' }, ({ key }) => drop(key))
+    .subscribe(async status => {
+      joined = status === 'SUBSCRIBED';
+      if (joined) { await channel.track({ role: me.role }); sendPos(); }
+    });
+}
+
+// ---------- ควบคุม ----------
+function start(role) {
+  me = makePerson(role);
+  me.g.position.set(role === 'B' ? 1 : -1, 0, 16);
+  me.g.rotation.y = Math.PI;
+  $('start').classList.add('hide');
+  for (const id of ['stick', 'emotes', 'chat']) $(id).classList.remove('hide');
+  try { connect(); } catch (e) { console.error(e); }
+}
+$('asN').onclick = () => start('N');
+$('asB').onclick = () => start('B');
+
+const keys = new Set();
+addEventListener('keydown', e => { if (document.activeElement !== $('msg')) keys.add(e.code); });
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+const stick = { x: 0, y: 0, id: null };
+function moveStick(e) {
+  const r = $('stick').getBoundingClientRect();
+  let x = (e.clientX - r.left - 60) / 45, y = (e.clientY - r.top - 60) / 45;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  stick.x = x; stick.y = y;
+  $('knob').style.transform = `translate(${x * 40}px,${y * 40}px)`;
+}
+function endStick(e) {
+  if (e.pointerId !== stick.id) return;
+  stick.id = null; stick.x = stick.y = 0;
+  $('knob').style.transform = '';
+}
+$('stick').addEventListener('pointerdown', e => { stick.id = e.pointerId; $('stick').setPointerCapture(e.pointerId); moveStick(e); });
+$('stick').addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
+$('stick').addEventListener('pointerup', endStick);
+$('stick').addEventListener('pointercancel', endStick);
+
+for (const b of $('emotes').children) b.onclick = () => { emote(me, b.dataset.e); send('emote', { e: b.dataset.e }); };
+$('chat').onsubmit = e => {
+  e.preventDefault();
+  const text = $('msg').value.trim();
+  if (!text) return;
+  say(me, text);
+  send('say', { text });
+  $('msg').value = '';
+  $('msg').blur();
+};
+
+// ---------- ลูปหลัก ----------
+function animatePerson(p, moving, dt) {
+  p.phase = moving ? p.phase + dt * 10 : 0;
+  const swing = Math.sin(p.phase) * .7;
+  p.legs[0].rotation.x = swing; p.legs[1].rotation.x = -swing;
+  p.arms[0].rotation.x = -swing; p.arms[1].rotation.x = swing;
+  p.wave = Math.max(0, p.wave - dt);
+  p.arms[1].rotation.z = p.wave > 0 ? 2.5 + Math.sin(p.wave * 16) * .35 : 0;
+  p.jump = Math.max(0, p.jump - dt * 1.8);
+  p.body.position.y = Math.sin(p.jump * Math.PI) * .8;
+  if (p.bubbleT > 0 && (p.bubbleT -= dt) <= 0) p.bubble.visible = false;
+}
+const turn = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
+
+const clock = new THREE.Clock();
+let sendT = 0, beatT = 0, fireT = 0, heartT = 0, lastText = '';
+const camGoal = new THREE.Vector3(), look = new THREE.Vector3(0, 1.5, 8);
+camera.position.set(0, 6, 25);
+
+function tick() {
+  const dt = Math.min(clock.getDelta(), .05);
+  const left = TARGET - Date.now();
+  const s = Math.max(0, Math.ceil(left / 1000));
+  const two = n => String(n).padStart(2, '0');
+  const text = left > 0 ? `${two(Math.floor(s / 3600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : '2027 🎆';
+  if (text !== lastText) {
+    lastText = text;
+    $('time').textContent = text;
+    board.userData.draw(left > 0 ? text : 'HAPPY NEW YEAR 2027', '#ffe08a', '#160f33ee', left > 0 ? 160 : 78);
+  }
+  if (left <= 0) {
+    $('hny').style.display = 'block';
+    if ((fireT -= dt) <= 0) { firework(); fireT = rand(.2, .6); }
+  } else if (s <= 10) $('time').style.color = '#ffd36b';
+
+  if (me) {
+    let x = stick.x, z = stick.y;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) x -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
+    if (keys.has('KeyW') || keys.has('ArrowUp')) z -= 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) z += 1;
+    const len = Math.hypot(x, z), moving = len > .15;
+    if (moving) {
+      const sp = 4.2 * Math.min(len, 1) / len * dt;
+      const pos = me.g.position;
+      pos.x = THREE.MathUtils.clamp(pos.x + x * sp, -16, 16);
+      pos.z = THREE.MathUtils.clamp(pos.z + z * sp, -30, 22);
+      me.g.rotation.y = turn(me.g.rotation.y, Math.atan2(x, z), Math.min(1, dt * 12));
+    }
+    animatePerson(me, moving, dt);
+    sendT += dt; beatT += dt;
+    // ส่งตำแหน่ง 8 ครั้ง/วินาทีตอนเดิน และทุก 1 วินาทีตอนหยุด
+    if ((moving && sendT > .125) || beatT > 1) { sendPos(); sendT = beatT = 0; }
+  }
+
+  let near = null;
+  for (const [id, p] of others) {
+    const d = p.g.position.distanceTo(p.target), k = Math.min(1, dt * 10);
+    p.g.position.lerp(p.target, k);
+    p.g.rotation.y = turn(p.g.rotation.y, p.tr || 0, k);
+    animatePerson(p, d > .08, dt);
+    if (me && p.g.position.distanceTo(me.g.position) < 2.2) near = p;
+    if (performance.now() - p.seen > 70000) drop(id);
+  }
+  if (near && (heartT -= dt) <= 0) {
+    addHeart(me.g.position.clone().lerp(near.g.position, .5));
+    heartT = .8;
+  }
+  if (me) {
+    $('status').textContent = !joined ? 'กำลังเชื่อมต่อ...' :
+      near ? 'อยู่ด้วยกันแล้ว 💕' : others.size ? 'อีกคนอยู่ในงานแล้ว เดินไปหากันเลย' : 'รออีกคนเข้ามา...';
+  }
+
+  // ก๋วยเดินตามจุดกลางระหว่างสองคน
+  const goal = new THREE.Vector3(1.5, 0, 14);
+  if (me) {
+    goal.copy(me.g.position);
+    const friend = others.values().next().value;
+    if (friend) goal.lerp(friend.g.position, .5);
+    goal.z += 1.2;
+  }
+  const diff = goal.sub(cat.g.position);
+  if (diff.length() > .3) {
+    cat.g.rotation.y = turn(cat.g.rotation.y, Math.atan2(diff.x, diff.z), Math.min(1, dt * 8));
+    cat.g.position.addScaledVector(diff, Math.min(1, dt * 2.2));
+    cat.g.position.y = Math.abs(Math.sin(clock.elapsedTime * 10)) * .08;
+  } else cat.g.position.y = 0;
+  cat.tail.rotation.z = Math.sin(clock.elapsedTime * 3) * .4;
+
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.s.position.y += dt * .8;
+    if ((h.life -= dt) <= 0) { scene.remove(h.s); h.s.material.map.dispose(); h.s.material.dispose(); hearts.splice(i, 1); }
+  }
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i], a = b.points.geometry.attributes.position;
+    b.vel.forEach((v, j) => {
+      v.y -= 3.5 * dt; v.multiplyScalar(1 - dt * .9);
+      a.setXYZ(j, a.getX(j) + v.x * dt, a.getY(j) + v.y * dt, a.getZ(j) + v.z * dt);
+    });
+    a.needsUpdate = true;
+    b.points.material.opacity = Math.min(1, b.life);
+    if ((b.life -= dt) <= 0) { scene.remove(b.points); b.points.geometry.dispose(); b.points.material.dispose(); bursts.splice(i, 1); }
+  }
+
+  // กล้องตามหลัง (จอแนวตั้งถอยออกมาอีกหน่อย)
+  const tall = camera.aspect < 1;
+  const focus = me ? me.g.position : new THREE.Vector3(0, 0, 12);
+  camGoal.set(focus.x, tall ? 6.5 : 4.8, focus.z + (tall ? 11 : 8));
+  camera.position.lerp(camGoal, Math.min(1, dt * 3));
+  look.lerp(new THREE.Vector3(focus.x, left > 0 ? 2 : 4.5, focus.z - 6), Math.min(1, dt * 3));
+  camera.lookAt(look);
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(tick);
+</script>
+</body>
+</html>
